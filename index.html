@@ -419,7 +419,9 @@ async function startExam(){
     st.token=r.token;
   }catch(err){
     $('startErr').textContent='Não foi possível iniciar: '+(err&&err.message||err)+' Verifique a internet e tente de novo.';
-    $('startErr').style.display=''; b.disabled=false; b.textContent='Iniciar (tela cheia)'; return;
+    $('startErr').style.display=''; b.disabled=false; b.textContent='Iniciar (tela cheia)';
+    if(/código do professor/.test(String(err&&err.message||err))){ $('startErr').textContent=String(err.message); const d=document.createElement('div'); $('startErr').appendChild(d); caixaCodigo(d); }
+    return;
   }
   st.started=true; st.t0=Date.now();
   store({phase:'andamento',token:st.token,name:st.name,turma:st.turma,num:st.num,t0:st.t0,tent:st.tent});

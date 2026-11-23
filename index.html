@@ -227,6 +227,7 @@
         <div class="receipt" id="receipt"></div>
         <p class="muted" style="font-size:14px;margin:0">Sua nota foi registrada. Mostre esta tela ao professor se for solicitado.</p>
         <p class="muted" id="hiddenNote" style="font-size:15px;margin:10px 0 0">🔒 As respostas e o gabarito não são exibidos. A correção será apresentada pelo professor em sala.</p>
+        <div id="libBox"></div>
       </div>
       <div id="profOnly" style="display:none">
         <div class="info" id="info"><p class="muted">Clique em um órgão para ver a localização e as observações de ultrassom.</p></div>
@@ -311,6 +312,8 @@ const SLOTS = {
   m9:{side:'R', y:700, ax:324, ay:655}
 };
 const DURATION=120, MAX_EXITS=2, STORE='usAbdomeTentativa_v1';
+const COD_KEY='usAbdomeCodigo_v1';
+function codigoSalvo(){try{return localStorage.getItem(COD_KEY)||'';}catch(e){return '';}}
 const BOX_W=250, BOX_H=42, LX=-150, RX=440;
 const NS='http://www.w3.org/2000/svg';
 const $=id=>document.getElementById(id);
@@ -411,14 +414,15 @@ async function startExam(){
   const b=$('bStart'); b.disabled=true; b.textContent='Conectando…'; $('startErr').style.display='none';
   goFull();
   try{
-    const r=await gs('iniciar',{nome:st.name,turma:st.turma});
+    st.codigo=codigoSalvo(); st.tent=st.codigo?2:1;
+    const r=await gs('iniciar',{nome:st.name,turma:st.turma,codigo:st.codigo});
     st.token=r.token;
   }catch(err){
     $('startErr').textContent='Não foi possível iniciar: '+(err&&err.message||err)+' Verifique a internet e tente de novo.';
     $('startErr').style.display=''; b.disabled=false; b.textContent='Iniciar (tela cheia)'; return;
   }
   st.started=true; st.t0=Date.now();
-  store({phase:'andamento',token:st.token,name:st.name,turma:st.turma,num:st.num,t0:st.t0});
+  store({phase:'andamento',token:st.token,name:st.name,turma:st.turma,num:st.num,t0:st.t0,tent:st.tent});
   $('ovStart').classList.remove('show'); stage.classList.remove('locked');
   tick=setInterval(updClock,250); updClock();
 }
@@ -455,7 +459,7 @@ function finish(reason){
   st.finished=true; st.checked=true;
   clearInterval(tick); $('ovWarn').classList.remove('show'); closePop();
   try{ if(document.fullscreenElement) document.exitFullscreen(); }catch(e){}
-  const rec={phase:'pendente',token:st.token,name:st.name,turma:st.turma,num:st.num,ans:st.ans,exits:st.exits,reason:reason,
+  const rec={phase:'pendente',tent:st.tent||1,token:st.token,name:st.name,turma:st.turma,num:st.num,ans:st.ans,exits:st.exits,reason:reason,
              used:Math.min(DURATION,(Date.now()-st.t0)/1000),when:new Date().toLocaleString('pt-BR')};
   store(rec);
   send(rec);
@@ -495,7 +499,28 @@ function showResult(rec){
   $('hiddenNote').style.display=prof?'none':'';
   if(prof){ stage.classList.remove('locked'); $('labels').style.display=''; }
   else { stage.classList.add('locked'); $('labels').style.display='none'; }
+  const lb=$('libBox'); if(lb){ lb.innerHTML=''; if(!prof && (rec.tent||1)<2) caixaCodigo(lb); }
   render();
+}
+
+/* ---------- 2ª tentativa só com o código do professor ---------- */
+function caixaCodigo(alvo){
+  alvo.innerHTML='<div style="margin-top:16px;font-size:14px;color:var(--muted)"><a href="#" style="color:inherit;text-decoration:underline">Teve algum problema técnico?</a>'+
+    '<div hidden style="margin-top:8px">Informe o código fornecido pelo professor.'+
+    '<div style="display:flex;gap:8px;margin-top:8px;max-width:340px"><input type="text" maxlength="20" autocomplete="off" placeholder="Código" style="flex:1;padding:9px 11px;border:1px solid var(--line);border-radius:9px;font:inherit;text-transform:uppercase">'+
+    '<button type="button" class="btn primary">Confirmar</button></div><div style="color:var(--bad);margin-top:6px;min-height:1em"></div></div></div>';
+  const cx=alvo.querySelector('[hidden]'), inp=alvo.querySelector('input'), bt=alvo.querySelector('button'), er=cx.lastElementChild;
+  alvo.querySelector('a').onclick=e=>{e.preventDefault(); e.stopPropagation(); cx.hidden=!cx.hidden; inp.focus();};
+  bt.onclick=async e=>{ e.stopPropagation();
+    const c=inp.value.replace(/\s+/g,'').toUpperCase();
+    if(!c){er.textContent='Digite o código.';return;}
+    bt.disabled=true; er.textContent='';
+    try{ const d=await fetch(SCRIPT_URL+'?acao=codigo&cod='+encodeURIComponent(c)).then(r=>r.json());
+      if(!d.ok){er.textContent='Código inválido. Procure o professor.'; bt.disabled=false; return;}
+      try{localStorage.setItem(COD_KEY,c);}catch(_){}
+      store(null); location.reload();
+    }catch(_){er.textContent='Não foi possível verificar o código.'; bt.disabled=false;}
+  };
 }
 
 /* ---------- inicialização ---------- */
@@ -521,7 +546,7 @@ function init(){
   }
   if(saved && saved.phase==='andamento'){
     // recarregou a página no meio da prova: entrega o que houver (nada) como abandono
-    Object.assign(st,{started:true,name:saved.name,turma:saved.turma,token:saved.token,t0:saved.t0});
+    Object.assign(st,{started:true,name:saved.name,turma:saved.turma,token:saved.token,t0:saved.t0,tent:saved.tent||1});
     $('ovStart').classList.remove('show');
     finish('recarga');
     return;

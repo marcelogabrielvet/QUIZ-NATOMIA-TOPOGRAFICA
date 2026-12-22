@@ -501,7 +501,7 @@ function showResult(rec){
   $('hiddenNote').style.display=prof?'none':'';
   if(prof){ stage.classList.remove('locked'); $('labels').style.display=''; }
   else { stage.classList.add('locked'); $('labels').style.display='none'; }
-  const lb=$('libBox'); if(lb){ lb.innerHTML=''; if(!prof && (rec.tent||1)<2) caixaCodigo(lb); }
+  const lb=$('libBox'); if(lb){ lb.innerHTML=''; if(!prof){ const nb=document.createElement('button'); nb.className='btn primary'; nb.style.marginTop='16px'; nb.textContent='Fazer nova tentativa'; nb.onclick=()=>{ store(null); location.reload(); }; lb.appendChild(nb); } }
   render();
 }
 
